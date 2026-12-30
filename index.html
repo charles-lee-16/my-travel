@@ -19,15 +19,24 @@ label{display:block}i{display:inline-block;width:10px;height:10px;border-radius:
 .reels #info,.reels #bar{left:calc(50% - min(50vw,28.125vh) + 8px)}.reels #bar{right:calc(50% - min(50vw,28.125vh) + 8px)}
 .clean #bar,.clean #drawer{display:none}
 @media(max-width:640px){#drawer{top:auto;bottom:170px;max-height:40%}#info{font-size:14px}}
+#editor{inset:10px;z-index:5;overflow:auto;max-width:640px;margin:auto}#editor[hidden]{display:none}
+#editor textarea{width:100%;height:38vh;background:#06101f;color:var(--text);font:13px monospace;white-space:pre}
+#editor input,#editor select{font:inherit;background:#06101f;color:var(--text);border:1px solid #38507a;border-radius:5px;padding:4px}
+.r{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#msg{color:#fbbf24;white-space:pre-line}
 </style></head><body>
 <div id="info" class="pane"><h1>Trip globe</h1><div id="read"></div></div>
 <details id="drawer" class="pane"><summary>Legend and trip log</summary><div id="legend"></div><p id="stats"></p><div id="log"></div></details>
 <div id="frame"></div>
+<div id="editor" class="pane" hidden><h2>My trips</h2>
+<div class="r"><input id="fd" type="date" aria-label="Date"><input id="ff" size="7" placeholder="From" aria-label="From"><input id="ft" size="7" placeholder="To" aria-label="To"><input id="fc" size="16" placeholder="Carrier" aria-label="Carrier"><select id="fm" aria-label="Mode"><option>flight</option><option>rail</option></select><input id="fh" size="7" placeholder="Hours" aria-label="Hours"><button id="add">Add leg</button></div>
+<p>One leg per line: date,carrier,from,to,mode,hours,color,tier (hours, color and tier are optional). For an unlisted place, write NAME@lat:lon.</p>
+<textarea id="data" aria-label="Trip data"></textarea>
+<div class="r"><button id="apply">Apply</button><label><button id="pick">Import CSV or JSON</button><input id="file" type="file" accept=".csv,.json,.txt" hidden></label><button id="save">Export CSV</button><button id="sample">Load sample</button><button id="close">Close</button></div><p id="msg" role="status"></p></div>
 <div id="bar" class="pane"><div id="marks"></div><input id="scrub" type="range" min="0" step="0.01" aria-label="Timeline">
 <div id="row"><button id="play">Pause</button><button id="reset">Reset</button><button id="prev">Prev leg</button><button id="next">Next leg</button>
 <select id="speed" aria-label="Speed"><option value=".5">0.5x</option><option value="1" selected>1x</option><option value="2">2x</option><option value="4">4x</option></select>
 <select id="pace" aria-label="Pacing"><option value="real">Real Duration Ratio</option><option value="uni">Uniform Pacing</option></select>
-<button id="follow">Follow: on</button><button id="reels">9:16 Reels Frame</button><span id="note" role="status"></span></div></div>
+<button id="follow">Follow: on</button><button id="video">Export video</button><button id="shot">Save image</button><button id="edit">Edit trips</button><button id="reels">9:16 Reels Frame</button><span id="note" role="status"></span></div></div>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
@@ -41,26 +50,22 @@ const AIR={TPE:[25.077,121.233],HND:[35.549,139.78],PEN:[5.297,100.277],KUL:[2.7
 const COLOR={'Tigerair Taiwan':'#F59E0B','China Airlines':'#E11D48','AirAsia':'#DC2626','Thai Lion Air':'#7C3AED','STARLUX Airlines':'#927748','Scoot':'#FACC15','Rail / Train':'#06B6D4'};
 // tier: [trail dots, dash size, gap size]. Style only; speed comes from duration.
 const TIER={lcc_short:[8,.006,.005],lcc_mid:[18,.012,.008],lcc_long:[28,.022,.012],legacy_mid:[34,.05,.008],boutique_mid:[40,.035,.004],surface_rail:[12,.002,.002]};
-const LEGS=`2025-12-27|Tigerair Taiwan|TPE|HND|lcc_long|3.5
-2026-01-04|Tigerair Taiwan|HND|TPE|lcc_long|4
-2026-07-30|China Airlines|TPE|PEN|legacy_mid|4.2
-2026-07-30|AirAsia|PEN|KUL|lcc_short|1
-2026-08-03|AirAsia|KUL|PEN|lcc_short|1
-2026-08-07|China Airlines|PEN|TPE|legacy_mid|4.2
-2026-09-15|Thai Lion Air|TPE|DMK|lcc_mid|4
-2026-09-19|Thai Lion Air|DMK|CNX|lcc_short|1.2
-2026-09-26|STARLUX Airlines|CNX|TPE|boutique_mid|3.3
-2026-11-07|Tigerair Taiwan|TPE|KIX|lcc_mid|2.8
-2026-11-15|Tigerair Taiwan|KIX|TPE|lcc_mid|2.8
-2026-12-26|Scoot|TPE|SIN|lcc_long|4.7
-2026-12-29|Rail / Train|SIN|KUL|surface_rail|6.25
-2027-01-02|China Airlines|KUL|TPE|legacy_mid|4.7`.split('\n').map(r=>{
-  const [date,carrier,from,to,tier,h]=r.split('|');
-  const m=+date.slice(5,7);
-  return {date,carrier,from,to,tier,hours:+h,color:COLOR[carrier],mode:tier==='surface_rail'?'rail':'flight',
-    season:['Winter','Spring','Summer','Autumn'][Math.floor((m%12)/3)],doy:(Date.parse(date)-Date.parse(date.slice(0,4)+'-01-01'))/864e5+1};
-});
-
+for(const p of 'TSA:25.069,121.552 KHH:22.577,120.35 RMQ:24.265,120.621 NRT:35.772,140.393 NGO:34.858,136.805 FUK:33.586,130.451 CTS:42.775,141.692 OKA:26.196,127.646 SDJ:38.14,140.917 ICN:37.46,126.441 GMP:37.558,126.791 PUS:35.18,128.938 HKG:22.308,113.918 MFM:22.15,113.592 PVG:31.143,121.805 PEK:40.08,116.585 MNL:14.509,121.02 CEB:10.307,123.979 BKK:13.69,100.75 HKT:8.113,98.317 SGN:10.819,106.652 HAN:21.221,105.807 DAD:16.044,108.199 PNH:11.547,104.844 BKI:5.937,116.051 CGK:-6.126,106.656 DPS:-8.748,115.167 DEL:28.557,77.1 DXB:25.253,55.366 IST:41.275,28.752 LHR:51.47,-0.454 CDG:49.01,2.548 FRA:50.038,8.562 AMS:52.31,4.768 FCO:41.8,12.25 JFK:40.641,-73.778 LAX:33.942,-118.408 SFO:37.621,-122.379 SEA:47.45,-122.309 YVR:49.195,-123.184 HNL:21.319,-157.922 SYD:-33.94,151.175 MEL:-37.669,144.841 AKL:-37.008,174.792'.split(' ')){const [k,v]=p.split(':');AIR[k]=v.split(',').map(Number)}
+const SAMPLE=`2025-12-27,Tigerair Taiwan,TPE,HND,flight,3.5,,lcc_long
+2026-01-04,Tigerair Taiwan,HND,TPE,flight,4,,lcc_long
+2026-07-30,China Airlines,TPE,PEN,flight,4.2,,legacy_mid
+2026-07-30,AirAsia,PEN,KUL,flight,1,,lcc_short
+2026-08-03,AirAsia,KUL,PEN,flight,1,,lcc_short
+2026-08-07,China Airlines,PEN,TPE,flight,4.2,,legacy_mid
+2026-09-15,Thai Lion Air,TPE,DMK,flight,4,,lcc_mid
+2026-09-19,Thai Lion Air,DMK,CNX,flight,1.2,,lcc_short
+2026-09-26,STARLUX Airlines,CNX,TPE,flight,3.3,,boutique_mid
+2026-11-07,Tigerair Taiwan,TPE,KIX,flight,2.8,,lcc_mid
+2026-11-15,Tigerair Taiwan,KIX,TPE,flight,2.8,,lcc_mid
+2026-12-26,Scoot,TPE,SIN,flight,4.7,,lcc_long
+2026-12-29,Rail / Train,SIN,KUL,rail,6.25,,surface_rail
+2027-01-02,China Airlines,KUL,TPE,flight,4.7,,legacy_mid`;
+let LEGS=[];
 const vec=([la,lo],r=1)=>new V(Math.cos(la*RAD)*Math.sin(lo*RAD),Math.sin(la*RAD),Math.cos(la*RAD)*Math.cos(lo*RAD)).multiplyScalar(r);
 const renderer=new THREE.WebGLRenderer({antialias:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));document.body.prepend(renderer.domElement);
@@ -122,27 +127,26 @@ uniform vec4 w;varying vec3 p,wp;void main(){
  vec3 c=vec3(.35,.5,.8)*w.x+vec3(.45,.75,1.)*w.y+vec3(.2,.65,.8)*w.z+vec3(.9,.5,.3)*w.w;
  float f=abs(dot(normalize(wp),normalize(cameraPosition-wp)));gl_FragColor=vec4(c,smoothstep(0.,.3,f)*.55);}`})));
 
-for(const L of LEGS){
-  let pts;
-  if(L.mode==='rail'){
+function draw(L){
+  let pts;const a=vec(L.a),b=vec(L.b),om=a.angleTo(b),side=a.clone().cross(b).normalize();
+  const kl=L.mode==='rail'&&['SIN>KUL','KUL>SIN'].includes(L.from+'>'+L.to);
+  if(kl){
     const way=[[1.445,103.786],[1.463,103.765],[2.03,103.32],[2.58,102.61],[2.73,101.94],[3.134,101.686]];
+    if(L.from==='KUL')way.reverse();
     pts=new THREE.CatmullRomCurve3(way.map(c=>vec(c,1.002))).getSpacedPoints(120);
-  }else{
-    const a=vec(AIR[L.from]),b=vec(AIR[L.to]),om=a.angleTo(b),side=a.clone().cross(b).normalize();
-    pts=Array.from({length:121},(_,i)=>{const t=i/120,bow=Math.sin(Math.PI*t);
-      return a.clone().multiplyScalar(Math.sin((1-t)*om)).addScaledVector(b,Math.sin(t*om)).normalize()
-        .addScaledVector(side,bow*om*.035).normalize().multiplyScalar(1.002+bow*om*.2)});
-  }
-  L.curve=new THREE.CatmullRomCurve3(pts);
-  L.om=vec(AIR[L.from]).angleTo(vec(AIR[L.to]));
-  L.km=Math.round(L.mode==='rail'?pts.reduce((s,p,i)=>i?s+p.angleTo(pts[i-1])*6371:0,0):L.om*6371);
-  const geo=new LineGeometry().setPositions(pts.flatMap(p=>p.toArray()));
-  const [,dash,gap]=TIER[L.tier];
-  L.mat=new LineMaterial({color:L.color,linewidth:L.mode==='rail'?4:2.5,dashed:true,dashSize:dash,gapSize:gap,transparent:true});
-  L.line=new Line2(geo,L.mat);L.line.computeLineDistances();scene.add(L.line);
+  }else pts=Array.from({length:121},(_,i)=>{const t=i/120,bow=L.mode==='rail'?0:Math.sin(Math.PI*t);
+    return a.clone().multiplyScalar(Math.sin((1-t)*om)).addScaledVector(b,Math.sin(t*om)).normalize()
+      .addScaledVector(side,bow*om*.035).normalize().multiplyScalar(1.002+bow*om*.2)});
+  L.curve=new THREE.CatmullRomCurve3(pts);L.om=om;
+  L.km=Math.round(pts&&L.mode==='rail'?pts.reduce((s,p,i)=>i?s+p.angleTo(pts[i-1])*6371:0,0):om*6371);
 }
-for(const c of Object.values(AIR)){const m=new THREE.Mesh(new THREE.SphereGeometry(.0022,8,8),new THREE.MeshBasicMaterial({color:'#fff'}));m.position.copy(vec(c,1.002));scene.add(m)}
-
+const dots=new THREE.Group();scene.add(dots);
+function mesh(L){
+  const geo=new LineGeometry().setPositions(L.curve.points.flatMap(p=>p.toArray())),[,dash,gap]=TIER[L.tier];
+  L.mat=new LineMaterial({color:L.color,linewidth:L.mode==='rail'?4:2.5,dashed:true,dashSize:dash,gapSize:gap,transparent:true});
+  L.line=new Line2(geo,L.mat);L.line.computeLineDistances();L.line.visible=false;scene.add(L.line);
+  for(const c of [L.a,L.b]){const m=new THREE.Mesh(new THREE.SphereGeometry(.0022,8,8),new THREE.MeshBasicMaterial());m.position.copy(vec(c,1.002));dots.add(m)}
+}
 const mm=new THREE.MeshBasicMaterial({color:'#fff'});
 const plane=new THREE.Group(), train=new THREE.Group();
 const part=(geo,x,y,z,grp)=>{const m=new THREE.Mesh(geo,mm);m.position.set(x,y,z);grp.add(m);return m};
@@ -152,45 +156,131 @@ for(const z of [.8,-.8])part(new THREE.CapsuleGeometry(.38,.7,4,8),0,.3,z,train)
 const trail=new THREE.Points(new THREE.BufferGeometry().setAttribute('position',new THREE.BufferAttribute(new Float32Array(120),3)),new THREE.PointsMaterial({size:4,sizeAttenuation:false,transparent:true,opacity:.8}));
 trail.frustumCulled=false;scene.add(plane,train,trail);
 
-let T=0,playing=true,follow=true,cur=-1,doy=LEGS[0].doy,last=performance.now();
+let T=0,playing=true,follow=true,cur=-1,doy=0,last=performance.now();
 const hidden=new Set(), dur=L=>$('pace').value==='uni'?6:L.hours*2;
 const start=i=>LEGS.slice(0,i).reduce((s,L)=>s+dur(L),0), total=()=>start(LEGS.length);
-const at=t=>{let i=0;while(i<13&&t>=dur(LEGS[i])){t-=dur(LEGS[i]);i++}return [i,Math.min(t/dur(LEGS[i]),1)]};
+const at=t=>{let i=0;while(i<LEGS.length-1&&t>=dur(LEGS[i])){t-=dur(LEGS[i]);i++}return [i,Math.min(t/dur(LEGS[i]),1)]};
 const setFollow=v=>{follow=v;$('follow').textContent='Follow: '+(v?'on':'off')};
-const jump=i=>{T=start((i+14)%14)+.001;setFollow(true)};
-function step(dir){let i=at(T)[0];for(let n=0;n<14;n++){i=(i+dir+14)%14;if(!hidden.has(LEGS[i].carrier))return jump(i)}}
+const jump=i=>{T=start((i+LEGS.length)%LEGS.length)+.001;setFollow(true)};
+function step(dir){let i=at(T)[0];for(let k=0,n=LEGS.length;k<n;k++){i=(i+dir+n)%n;if(!hidden.has(LEGS[i].carrier))return jump(i)}}
 function marks(){
   $('scrub').max=total();
   $('marks').replaceChildren(...LEGS.map((L,i)=>{const b=document.createElement('button');b.style.cssText=`flex:${dur(L)};background:${L.color}`;b.title=b.ariaLabel=`${L.date} ${L.from} to ${L.to}`;b.onclick=()=>jump(i);return b}));
 }
-$('log').replaceChildren(...LEGS.map((L,i)=>{const b=document.createElement('button');b.className='leg';b.style.borderColor=L.color;b.textContent=`${L.date}  ${L.from} to ${L.to}, ${L.km} km`;b.onclick=()=>jump(i);return b}));
-for(const [name,c] of Object.entries(COLOR)){
-  const l=document.createElement('label');l.innerHTML=`<input type="checkbox" checked><i style="background:${c}"></i>${name}`;
-  l.firstChild.onchange=e=>{hidden[e.target.checked?'delete':'add'](name)};
-  $('legend').append(l);
-}
 const count=s=>LEGS.filter(L=>L.season===s).length;
+const PALETTE=['#34D399','#60A5FA','#F472B6','#A3E635','#FB923C','#C084FC'];
+function parse(text){
+  const errors=[],legs=[],used={...COLOR};let extra=0;
+  let rows;
+  if(text.trim().startsWith('['))try{rows=JSON.parse(text).map(o=>['date','carrier','from','to','mode','hours','color','tier'].map(k=>String(o?.[k]??'')))}catch{return {errors:['The JSON could not be read.'],legs}}
+  else rows=text.split(/\r?\n/).map(l=>l.split(',').map(x=>x.trim().replace(/^"|"$/g,'')));
+  rows.forEach((c,n)=>{
+    if(!c.join('')||c[0].toLowerCase()==='date')return;
+    const [date,carrier='',f='',t='',m='',h='',color='',tr='']=c, bad=x=>errors.push(`Line ${n+1}: ${x}`);
+    const place=x=>{const [name,ll]=x.split('@');if(!ll)return [name.toUpperCase(),AIR[name.toUpperCase()]];
+      const q=ll.split(':').map(Number);return [name,q.length===2&&Math.abs(q[0])<=90&&Math.abs(q[1])<=180?q:null]};
+    const [from,a]=place(f),[to,b]=place(t),mode=m.toLowerCase()||'flight',time=Date.parse(date);
+    if(!/^\d{4}-\d\d-\d\d$/.test(date)||isNaN(time))return bad('date must be YYYY-MM-DD');
+    if(!a)return bad(`unknown place "${f}", use NAME@lat:lon`);
+    if(!b)return bad(`unknown place "${t}", use NAME@lat:lon`);
+    if(vec(a).angleTo(vec(b))<1e-4)return bad('from and to are the same place');
+    if(!['flight','rail'].includes(mode))return bad('mode must be flight or rail');
+    if(h&&!(+h>0))return bad('hours must be a positive number');
+    const name=carrier||(mode==='rail'?'Rail / Train':'Unassigned');
+    if(/^#[0-9a-f]{6}$/i.test(color))used[name]=color;else used[name]??=PALETTE[extra++%PALETTE.length];
+    const km=vec(a).angleTo(vec(b))*6371, hours=+h||Math.round((mode==='rail'?km/60:km/750+.5)*10)/10;
+    const tier=mode==='rail'?'surface_rail':TIER[tr]&&tr!=='surface_rail'?tr:hours<2?'lcc_short':hours<4.5?'lcc_mid':'lcc_long';
+    const mo=+date.slice(5,7);
+    legs.push({date,carrier:name,from,to,a,b,mode,hours,tier,season:['Winter','Spring','Summer','Autumn'][Math.floor(mo%12/3)],doy:(time-Date.parse(date.slice(0,4)+'-01-01'))/864e5+1});
+  });
+  legs.forEach(L=>L.color=used[L.carrier]);
+  legs.sort((x,y)=>x.date.localeCompare(y.date));
+  if(!legs.length&&!errors.length)errors.push('Add at least one leg.');
+  return {errors,legs};
+}
+function load(text){
+  const {errors,legs}=parse(text);
+  if(errors.length){$('msg').textContent=errors.slice(0,8).join('\n');return false}
+  LEGS.forEach(L=>{scene.remove(L.line);L.line.geometry.dispose();L.mat.dispose()});
+  dots.children.forEach(m=>{m.geometry.dispose();m.material.dispose()});dots.clear();
+  LEGS=legs;hidden.clear();T=0;cur=-1;doy=LEGS[0].doy;
+  LEGS.forEach(L=>{draw(L);mesh(L)});
+  const [y0,y1]=[LEGS[0],LEGS.at(-1)].map(L=>L.date.slice(0,4));
+  document.querySelector('#info h1').textContent=`Trip globe ${y0===y1?y0:y0+'–'+y1}`;
+  $('log').replaceChildren(...LEGS.map((L,i)=>{const b=document.createElement('button');b.className='leg';b.style.borderColor=L.color;b.textContent=`${L.date}  ${L.from} to ${L.to}, ${L.km} km`;b.onclick=()=>jump(i);return b}));
+  $('legend').replaceChildren(...[...new Map(LEGS.map(L=>[L.carrier,L.color]))].map(([name,c])=>{
+    const l=document.createElement('label'),box=document.createElement('input'),sw=document.createElement('i');
+    box.type='checkbox';box.checked=true;sw.style.background=c;l.append(box,sw,name);
+    box.onchange=()=>hidden[box.checked?'delete':'add'](name);return l}));
+  marks();setFollow(true);$('msg').textContent=`Loaded ${LEGS.length} legs.`;return true;
+}
+const KEY='tripglobe-v1';
+function apply(){const t=$('data').value;if(load(t))try{localStorage.setItem(KEY,t)}catch{$('msg').textContent+=' Could not save in this browser, so use Export CSV.'}}
+$('edit').onclick=()=>{$('editor').hidden=false;playing=false;$('play').textContent='Play'};
+$('close').onclick=()=>$('editor').hidden=true;
+$('apply').onclick=apply;
+$('sample').onclick=()=>{$('data').value=SAMPLE;apply()};
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;$('data').value=await f.text();apply();e.target.value=''};
+$('add').onclick=()=>{
+  const line=['fd','fc','ff','ft','fm','fh'].map(id=>$(id).value.trim().replaceAll(',',' ')).join(',');
+  const {errors}=parse(line);
+  if(errors.length){$('msg').textContent=errors.join('\n').replace('Line 1','New leg');return}
+  $('data').value=($('data').value.trim()+'\n'+line).trim();apply();
+};
+$('save').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['date,carrier,from,to,mode,hours,color,tier\n'+($('data').value.trim().startsWith('[')?JSON.parse($('data').value).map(o=>['date','carrier','from','to','mode','hours','color','tier'].map(k=>o[k]??'').join(',')).join('\n'):$('data').value.replace(/^date,.*\n/i,''))],{type:'text/csv'}));a.download='trips.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 $('play').onclick=()=>{if(!playing&&T>total()-.01)T=0;playing=!playing;$('play').textContent=playing?'Pause':'Play'};
 $('reset').onclick=()=>jump(0);$('prev').onclick=()=>step(-1);$('next').onclick=()=>step(1);
 $('scrub').oninput=e=>{T=+e.target.value;setFollow(true)};
 $('pace').onchange=()=>{const [i,u]=[cur<0?0:cur,at(T)[1]];T=start(i)+u*dur(LEGS[i]);marks()};
 $('follow').onclick=()=>setFollow(!follow);
 $('reels').onclick=()=>document.body.classList.toggle('reels');
-addEventListener('keydown',e=>{if(e.key==='h')document.body.classList.toggle('clean')});
+addEventListener('keydown',e=>{if(e.key==='h'&&!e.target.matches('input,textarea'))document.body.classList.toggle('clean')});
 controls.addEventListener('start',()=>setFollow(false));
-marks();
+let saved;try{saved=localStorage.getItem(KEY)}catch{}
+$('data').value=saved||SAMPLE;
+if(!load($('data').value)){$('data').value=SAMPLE;load(SAMPLE)}
 
+const icons=Object.fromEntries([['Winter','❄️'],['Spring','🌸'],['Summer','☀️'],['Autumn','🍁']].map(([k,e])=>{
+  const c=Object.assign(document.createElement('canvas'),{width:128,height:128}),x=c.getContext('2d');
+  x.font='96px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillText(e,64,70);
+  return [k,new THREE.CanvasTexture(c)]}));
+const badge=new THREE.Sprite(new THREE.SpriteMaterial({map:icons.Winter}));scene.add(badge);
+const flip={Winter:'Summer',Summer:'Winter',Spring:'Autumn',Autumn:'Spring'};
+const out=Object.assign(document.createElement('canvas'),{width:1080,height:1920}),o=out.getContext('2d');
+let rec=null,shot=false,lastT=0,tail=0;
+const download=(blob,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};
+function compose(L){
+  const c=renderer.domElement,w=Math.min(c.width,c.height*9/16),h=w*16/9;
+  o.drawImage(c,(c.width-w)/2,(c.height-h)/2,w,h,0,0,1080,1920);
+  o.textAlign='center';o.shadowColor='#000';o.shadowBlur=12;o.fillStyle='#fff';
+  const line=(t,y,size)=>{o.font=`600 ${size}px "Barlow Semi Condensed",sans-serif`;o.fillText(t,540,y,960)};
+  line(`${L.from} to ${L.to}`,260,86);line(L.date,330,46);
+  o.fillStyle=L.color;o.fillRect(440,1500,200,10);o.fillStyle='#fff';line(L.carrier,1580,52);line(`${L.km.toLocaleString()} km`,1640,40);
+}
+function record(){
+  if(rec)return rec.stop();
+  if(!window.MediaRecorder||!out.captureStream){$('note').textContent='This browser cannot record video. Use screen recording.';return}
+  const type=['video/mp4','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  const chunks=[];jump(0);lastT=0;tail=0;playing=true;$('play').textContent='Pause';document.body.classList.add('reels');
+  compose(LEGS[0]);
+  rec=new MediaRecorder(out.captureStream(30),{...(type&&{mimeType:type}),videoBitsPerSecond:8e6});
+  rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>{const t=rec.mimeType||type||'video/webm';download(new Blob(chunks,{type:t}),'trip-globe.'+(t.includes('mp4')?'mp4':'webm'));rec=null;$('video').textContent='Export video';$('note').textContent='Video exported.'};
+  rec.start();$('video').textContent='Stop and save';$('note').textContent='Recording. Keep this tab in front.';
+}
+$('video').onclick=record;$('shot').onclick=()=>shot=true;
 renderer.setAnimationLoop(now=>{
   const dt=Math.min((now-last)/1000,.05);last=now;
   if(playing){T+=dt*+$('speed').value;if(T>=total()){T=total()-.001;playing=false;$('play').textContent='Play'}}
   let [i,u]=at(T);
-  if(hidden.has(LEGS[i].carrier)){if(hidden.size<Object.keys(COLOR).length){step(1);[i,u]=at(T)}}
+  if(hidden.has(LEGS[i].carrier)){if(LEGS.some(l=>!hidden.has(l.carrier))){step(1);[i,u]=at(T)}}
   const L=LEGS[i], shown=!hidden.has(L.carrier);
   if(i!==cur){cur=i;
     [...$('log').children].forEach((b,j)=>b.classList.toggle('on',j===i));
     const done=LEGS.slice(0,i+1), sum=a=>a.reduce((s,l)=>s+l.km,0).toLocaleString();
-    $('read').innerHTML=[['Date',L.date],['Carrier / Mode',`${L.carrier}, ${L.mode}`],['Route',`${L.from} to ${L.to}`],['Season',`${L.season} (north)`],['Est. Duration',`${L.hours} h`],['Distance',`${L.km.toLocaleString()} km`]].map(([k,v])=>`<div><span>${k}</span>${v}</div>`).join('');
-    $('stats').textContent=`${sum(done)} of ${sum(LEGS)} km. 13 flights, 1 rail. Winter ${count('Winter')}, Spring ${count('Spring')}, Summer ${count('Summer')}, Autumn ${count('Autumn')}.`;
+    $('read').innerHTML=[['Date',L.date],['Carrier / Mode',`${L.carrier}, ${L.mode}`],['Route',`${L.from} to ${L.to}`],['Est. Duration',`${L.hours} h`],['Distance',`${L.km.toLocaleString()} km`]].map(([k,v])=>`<div><span>${k}</span>${String(v).replace(/</g,"&lt;")}</div>`).join('');
+    $('stats').textContent=`${sum(done)} of ${sum(LEGS)} km. ${LEGS.filter(l=>l.mode==='flight').length} flights, ${LEGS.filter(l=>l.mode==='rail').length} rail. Winter ${count('Winter')}, Spring ${count('Spring')}, Summer ${count('Summer')}, Autumn ${count('Autumn')}.`;
   }
   LEGS.forEach((l,j)=>{
     l.line.visible=!hidden.has(l.carrier)&&(j<i||(j===i&&u>.008));
@@ -220,6 +310,11 @@ renderer.setAnimationLoop(now=>{
     camera.position.normalize().lerp(aim,Math.min(dt*2.5,1)).setLength(d);
   }
   if(document.activeElement!==$('scrub'))$('scrub').value=T;
+  badge.material.map=icons[L.b[0]<0?flip[L.season]:L.season];badge.position.copy(vec(L.b,1.035));
+  badge.scale.setScalar(camera.position.distanceTo(badge.position)*.05);badge.visible=shown;
   controls.update();renderer.render(scene,camera);
+  if(rec||shot)compose(L);
+  if(shot){shot=false;out.toBlob(b=>download(b,'trip-globe.png'))}
+  if(rec?.state==='recording'){if(!playing||T<lastT){playing=false;tail+=dt;if(tail>1.5)rec.stop()}lastT=T}
 });
 </script></body></html>
